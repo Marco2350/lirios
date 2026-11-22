@@ -40,6 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $subcategoriaId = (int) ($_POST['subcategoria_id'] ?? 0);
         $imagenSeleccionada = basename(limpiar_texto($_POST['imagen'] ?? '', 150));
         $precio = limpiar_precio($_POST['precio'] ?? '');
+        $descripcion = limpiar_texto($_POST['descripcion'] ?? '', 1000);
+        $descripcion = $descripcion !== '' ? $descripcion : null;
 
         if ($subcategoriaId <= 0) {
             flash('error', 'Elige una subcategoría para el producto.');
@@ -82,12 +84,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        formulario simplificado — nombre, descripciones, incluye
                        y los indicadores de entrega/destacado no se tocan. */
                     $stmt = db()->prepare(
-                        'UPDATE productos SET subcategoria_id=:sub, imagen=:imagen, precio=:precio
+                        'UPDATE productos SET subcategoria_id=:sub, imagen=:imagen, precio=:precio,
+                                descripcion=:descripcion
                          WHERE id=:id'
                     );
                     $stmt->execute([
                         'sub' => $subcategoriaId, 'imagen' => $rutaImagen,
-                        'precio' => $precio, 'id' => $idOriginal,
+                        'precio' => $precio, 'descripcion' => $descripcion, 'id' => $idOriginal,
                     ]);
                     $msj = 'Producto actualizado.';
                 } else {
@@ -106,13 +109,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $slug = slug_unico('productos', slugify($nombre));
                     $stmt = db()->prepare(
                         'INSERT INTO productos
-                            (subcategoria_id, slug, nombre, descripcion_corta, imagen,
+                            (subcategoria_id, slug, nombre, descripcion_corta, descripcion, imagen,
                              incluye, precio, entrega_disponible, retiro_tienda_disponible, disponible, destacado)
-                         VALUES (:sub, :slug, :nombre, :corta, :imagen, :incluye, :precio, 1, 1, 1, 0)'
+                         VALUES (:sub, :slug, :nombre, :corta, :descripcion, :imagen, :incluye, :precio, 1, 1, 1, 0)'
                     );
                     $stmt->execute([
                         'sub' => $subcategoriaId, 'slug' => $slug, 'nombre' => $nombre,
-                        'corta' => $nombre, 'imagen' => $rutaImagen,
+                        'corta' => $nombre, 'descripcion' => $descripcion, 'imagen' => $rutaImagen,
                         'incluye' => INCLUYE_POR_DEFECTO, 'precio' => $precio,
                     ]);
                     $msj = 'Producto agregado al catálogo.';
@@ -382,6 +385,11 @@ admin_header('Productos del catálogo', 'productos.php');
       <div>
         <label for="precio">Precio (L.) *</label>
         <input type="number" id="precio" name="precio" min="0" step="0.01" required placeholder="L." value="<?= e($editando['precio'] ?? '') ?>">
+      </div>
+      <div class="full">
+        <label for="descripcion">Descripción del arreglo</label>
+        <textarea id="descripcion" name="descripcion" rows="3" maxlength="1000" placeholder="Ej. Ramo de 12 rosas rojas con follaje y envoltura premium"><?= e($editando['descripcion'] ?? '') ?></textarea>
+        <small>Opcional · se muestra en la ficha del producto.</small>
       </div>
       <div class="full">
         <label for="imagen_archivo">Foto del producto</label>
