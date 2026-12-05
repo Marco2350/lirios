@@ -18,7 +18,12 @@ $base = $esquema . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
 $paginas = ['/', '/catalogo.html', '/nosotros.html', '/contacto.html', '/politica-privacidad.html', '/terminos-condiciones.html'];
 
 try {
-    $productos = db()->query('SELECT slug FROM productos WHERE disponible = 1')->fetchAll();
+    $productos = db()->query(
+        'SELECT p.slug FROM productos p
+         JOIN subcategorias s ON s.id = p.subcategoria_id
+         JOIN categorias c ON c.id = s.categoria_id
+         WHERE p.disponible = 1 AND c.visible = 1'
+)->fetchAll();
 } catch (Throwable $e) {
     $productos = [];
 }

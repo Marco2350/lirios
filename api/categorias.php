@@ -2,7 +2,7 @@
 /**
  * GET /api/categorias.php
  * Árbol de categorías > subcategorías, consultado en vivo desde MySQL.
- * Lo usan el catálogo (filtros) y el panel admin.
+ * Solo categorías visibles: lo usa únicamente el sitio público.
  */
 
 declare(strict_types=1);
@@ -12,7 +12,7 @@ require_once __DIR__ . '/../config/db.php';
 
 try {
     $categorias = db()->query(
-        'SELECT id, slug, nombre, icono, imagen_portada, orden, visible FROM categorias ORDER BY orden, nombre'
+        'SELECT id, slug, nombre, icono, imagen_portada, orden, visible FROM categorias WHERE visible = 1 ORDER BY orden, nombre'
     )->fetchAll();
 
     $subStmt = db()->query(

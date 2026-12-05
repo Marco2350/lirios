@@ -27,7 +27,7 @@ try {
          FROM productos p
          JOIN subcategorias s ON s.id = p.subcategoria_id
          JOIN categorias c ON c.id = s.categoria_id
-         WHERE p.slug = :slug'
+         WHERE p.slug = :slug AND c.visible = 1'
     );
     $stmt->execute(['slug' => $slug]);
     $p = $stmt->fetch();

@@ -23,7 +23,7 @@ try {
             FROM productos p
             JOIN subcategorias s ON s.id = p.subcategoria_id
             JOIN categorias c ON c.id = s.categoria_id
-            WHERE p.disponible = 1';
+            WHERE p.disponible = 1 AND c.visible = 1';
     $params = [];
 
     if ($categoriaSlug !== '') {

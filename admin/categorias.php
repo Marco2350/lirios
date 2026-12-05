@@ -3,9 +3,10 @@
  * CRUD de la taxonomía del catálogo: categorías y subcategorías
  * (tablas categorias / subcategorias en MySQL).
  *
- * Nota de estructura: los <form> viven FUERA de la tabla y los
- * inputs de cada fila se asocian con el atributo form="id",
- * porque un <form> dentro de <tr>/<tbody> es HTML inválido.
+ * La visibilidad se cambia SOLO con el botón Ocultar/Mostrar (acción
+ * cambiar_visibilidad): guardar los datos de una categoría nunca la
+ * publica ni la oculta, así una categoría oculta se puede editar con calma.
+ * Oculta = el cliente no ve la categoría ni sus productos (ver /api).
  */
 
 require_once __DIR__ . '/includes/auth.php';
@@ -26,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nombre = limpiar_texto($_POST['nombre'] ?? '', 100);
         $icono = limpiar_texto($_POST['icono'] ?? '', 10);
         $orden = (int) ($_POST['orden'] ?? 0);
-        $visible = isset($_POST['visible']) ? 1 : 0;
+        $visible = isset($_POST['visible']) ? 1 : 0; // solo al crear
         $portadaSeleccionada = basename(limpiar_texto($_POST['imagen_portada_select'] ?? '', 150));
 
         $fotosPortadas = is_dir(IMAGENES_CATEGORIAS_DIR)
@@ -62,8 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($errorImagen) {
                 flash('error', $errorImagen);
             } elseif ($id > 0) {
-                db()->prepare('UPDATE categorias SET nombre=:nombre, icono=:icono, orden=:orden, visible=:visible, imagen_portada=:portada WHERE id=:id')
-                    ->execute(['nombre' => $nombre, 'icono' => $icono, 'orden' => $orden, 'visible' => $visible, 'portada' => $rutaPortada, 'id' => $id]);
+                db()->prepare('UPDATE categorias SET nombre=:nombre, icono=:icono, orden=:orden, imagen_portada=:portada WHERE id=:id')
+                    ->execute(['nombre' => $nombre, 'icono' => $icono, 'orden' => $orden, 'portada' => $rutaPortada, 'id' => $id]);
                 flash('ok', 'Categoría actualizada.');
             } else {
                 db()->beginTransaction();
@@ -93,7 +94,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
-        header('Location: categorias.php');
+        header('Location: categorias.php' . ($id > 0 ? '#categoria-' . $id : ''));
+        exit;
+    }
+
+    if ($accion === 'cambiar_visibilidad') {
+        $id = (int) ($_POST['id'] ?? 0);
+        /* Se envía el estado deseado (no un "invertir"): un doble envío o una
+           pestaña vieja no deja la categoría al revés de lo que se pidió. */
+        $visible = ($_POST['visible'] ?? '') === '1' ? 1 : 0;
+        $stmt = db()->prepare('SELECT nombre FROM categorias WHERE id = ?');
+        $stmt->execute([$id]);
+        $nombre = $stmt->fetchColumn();
+        if ($nombre === false) {
+            flash('error', 'Esa categoría ya no existe.');
+        } else {
+            db()->prepare('UPDATE categorias SET visible = ? WHERE id = ?')->execute([$visible, $id]);
+            flash('ok', $visible
+                ? "«{$nombre}» ya se muestra en el sitio."
+                : "«{$nombre}» quedó oculta. Puedes seguir editándola.");
+        }
+        header('Location: categorias.php#categoria-' . $id);
         exit;
     }
 
@@ -127,7 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute(['cat' => $categoriaId, 'slug' => $slug, 'nombre' => $nombre, 'orden' => $orden]);
             flash('ok', 'Subcategoría agregada.');
         }
-        header('Location: categorias.php');
+        header('Location: categorias.php' . ($categoriaId > 0 ? '?abierta=' . $categoriaId . '#categoria-' . $categoriaId : ''));
         exit;
     }
 
@@ -146,212 +167,289 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 /* ---------- Datos para la página ---------- */
 
-$categorias = db()->query('SELECT * FROM categorias ORDER BY orden, nombre')->fetchAll();
+$categorias = db()->query(
+    'SELECT c.*, COUNT(p.id) AS total_productos
+     FROM categorias c
+     LEFT JOIN subcategorias s ON s.categoria_id = c.id
+     LEFT JOIN productos p ON p.subcategoria_id = s.id
+     GROUP BY c.id
+     ORDER BY c.orden, c.nombre'
+)->fetchAll();
 
-/* Portadas ya subidas, para el select "elegir foto ya subida" de cada categoría */
+/* Portadas ya subidas, para elegirlas con miniatura */
 $fotosPortadas = is_dir(IMAGENES_CATEGORIAS_DIR)
     ? array_map('basename', glob(IMAGENES_CATEGORIAS_DIR . '/*.{jpg,jpeg,png,webp}', GLOB_BRACE))
     : [];
 
-$subcategorias = db()->query(
-    'SELECT s.*, c.nombre AS categoria_nombre
-     FROM subcategorias s JOIN categorias c ON c.id = s.categoria_id
-     ORDER BY c.orden, s.orden, s.nombre'
-)->fetchAll();
+$subsPorCategoria = [];
+foreach (db()->query(
+    'SELECT s.*, COUNT(p.id) AS total_productos
+     FROM subcategorias s LEFT JOIN productos p ON p.subcategoria_id = s.id
+     GROUP BY s.id ORDER BY s.orden, s.nombre'
+)->fetchAll() as $s) {
+    $subsPorCategoria[$s['categoria_id']][] = $s;
+}
 
-$conteoSubs = array_count_values(array_column($subcategorias, 'categoria_nombre'));
+$totalVisibles = count(array_filter($categorias, fn($c) => !empty($c['visible'])));
+$totalOcultas = count($categorias) - $totalVisibles;
+$abierta = (int) ($_GET['abierta'] ?? 0);
 
-admin_header('Categorías y subcategorías', 'categorias.php');
+$puedeCrear = puede('categorias', 'crear');
+$puedeEditar = puede('categorias', 'editar');
+$puedeEliminar = puede('categorias', 'eliminar');
+
+/** Campos compartidos por el diálogo de crear y el de editar. */
+function campos_categoria(string $pref, ?array $c, array $fotos): void
+{
+    $portada = basename($c['imagen_portada'] ?? '');
+    ?>
+    <div class="cat-campos">
+      <div>
+        <label for="<?= e($pref) ?>-nombre">Nombre</label>
+        <input type="text" id="<?= e($pref) ?>-nombre" name="nombre" required maxlength="100" value="<?= e($c['nombre'] ?? '') ?>">
+      </div>
+      <div>
+        <label for="<?= e($pref) ?>-icono">Ícono <small>(emoji)</small></label>
+        <input type="text" id="<?= e($pref) ?>-icono" name="icono" maxlength="10" value="<?= e($c['icono'] ?? '') ?>">
+      </div>
+      <div>
+        <label for="<?= e($pref) ?>-orden">Orden</label>
+        <input type="number" id="<?= e($pref) ?>-orden" name="orden" value="<?= (int) ($c['orden'] ?? 0) ?>">
+      </div>
+    </div>
+
+    <label for="<?= e($pref) ?>-archivo">Foto de portada</label>
+    <?php if ($portada !== ''): ?>
+      <img class="modal-portada-preview" src="../<?= e($c['imagen_portada']) ?>" alt="Portada actual" loading="lazy">
+    <?php endif; ?>
+    <input type="file" id="<?= e($pref) ?>-archivo" name="imagen_portada" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+    <small>JPG, PNG o WebP · máx. 3 MB</small>
+
+    <?php if ($fotos): ?>
+      <details class="cat-galeria">
+        <summary>O elegir una ya subida</summary>
+        <div class="cat-galeria-grid">
+          <label>
+            <input type="radio" name="imagen_portada_select" value="" checked>
+            <span><?= $c ? 'No cambiar' : 'Sin foto' ?></span>
+          </label>
+          <?php foreach ($fotos as $i => $f): if ($f === $portada) continue; ?>
+            <label>
+              <input type="radio" name="imagen_portada_select" value="<?= e($f) ?>" aria-label="Foto <?= $i + 1 ?>">
+              <img src="../images/categorias/<?= e($f) ?>" alt="" loading="lazy">
+            </label>
+          <?php endforeach; ?>
+        </div>
+      </details>
+    <?php endif; ?>
+    <?php
+}
+
+admin_header('Categorías', 'categorias.php');
 ?>
 
-<p class="intro">Organiza la vitrina del catálogo en dos niveles: <strong>categorías</strong> (ej. "Ramos Florales") y sus <strong>subcategorías</strong> (ej. "Rosas"). Cada producto pertenece a una sola subcategoría. Desmarca "Visible" para ocultar una categoría del menú y del home sin borrarla — sigue accesible por su enlace directo y conserva sus productos.</p>
+<p class="intro">Una categoría <strong>oculta</strong> no la ven los clientes (ni ella ni sus productos), pero aquí la puedes seguir editando y cargándole productos hasta que quieras mostrarla.</p>
 
-<div class="panel">
-  <h2>Categorías (<?= count($categorias) ?>)</h2>
-  <div class="tabla-scroll">
-    <table class="tabla">
-      <thead>
-        <tr><th>Portada</th><th>Ícono</th><th>Nombre</th><th>Orden</th><th>Visible</th><th>Subcategorías</th><th>Acciones</th></tr>
-      </thead>
-      <tbody>
-        <?php foreach ($categorias as $c): $fid = 'cat-' . $c['id']; $mid = 'modal-portada-' . $c['id']; ?>
-        <tr>
-          <td>
-            <div class="portada-cell">
-              <?php if (!empty($c['imagen_portada'])): ?>
-                <img class="mini" src="../<?= e($c['imagen_portada']) ?>" alt="">
-              <?php else: ?>
-                <span class="portada-vacia">Sin portada</span>
+<div class="ped-toolbar">
+  <div class="cat-seg" role="group" aria-label="Filtrar por visibilidad">
+    <button type="button" data-filtro="todas" aria-pressed="true">Todas <span><?= count($categorias) ?></span></button>
+    <button type="button" data-filtro="visibles" aria-pressed="false">Visibles <span><?= $totalVisibles ?></span></button>
+    <button type="button" data-filtro="ocultas" aria-pressed="false">Ocultas <span><?= $totalOcultas ?></span></button>
+  </div>
+  <div class="ped-buscar">
+    <?= admin_icono('buscar') ?>
+    <input type="search" id="cat-buscar" placeholder="Buscar categoría…" aria-label="Buscar categoría">
+  </div>
+  <?php if ($puedeCrear): ?>
+    <button type="button" class="btn ped-nuevo" data-abrir-modal="modal-categoria-nueva"><?= admin_icono('mas') ?> Categoría</button>
+  <?php endif; ?>
+</div>
+
+<ul class="cat-lista">
+  <?php foreach ($categorias as $c):
+      $id = (int) $c['id'];
+      $visible = !empty($c['visible']);
+      $subs = $subsPorCategoria[$id] ?? [];
+      $prods = (int) $c['total_productos'];
+  ?>
+  <li class="cat-item <?= $visible ? '' : 'oculta' ?>" id="categoria-<?= $id ?>" data-visible="<?= $visible ? 1 : 0 ?>" data-nombre="<?= e(mb_strtolower($c['nombre'], 'UTF-8')) ?>">
+    <div class="cat-fila">
+      <?php if (!empty($c['imagen_portada'])): ?>
+        <img class="cat-foto" src="../<?= e($c['imagen_portada']) ?>" alt="" loading="lazy">
+      <?php else: ?>
+        <span class="cat-foto cat-foto-vacia">Sin foto</span>
+      <?php endif; ?>
+
+      <div class="cat-info">
+        <h2><?= !empty($c['icono']) ? e($c['icono']) . ' ' : '' ?><?= e($c['nombre']) ?></h2>
+        <p>
+          <span class="ur-estado <?= $visible ? '' : 'off' ?>"><i></i><?= $visible ? 'Visible' : 'Oculta' ?></span>
+          <a href="productos.php?f_categoria=<?= $id ?>"><?= $prods ?> <?= $prods === 1 ? 'producto' : 'productos' ?></a>
+          <span>Orden <?= (int) $c['orden'] ?></span>
+        </p>
+      </div>
+
+      <div class="cat-acciones">
+        <?php if ($puedeEditar): ?>
+          <form method="post" action="categorias.php">
+            <?= csrf_field() ?>
+            <input type="hidden" name="accion" value="cambiar_visibilidad">
+            <input type="hidden" name="id" value="<?= $id ?>">
+            <input type="hidden" name="visible" value="<?= $visible ? 0 : 1 ?>">
+            <button type="submit" class="btn mini cat-toggle <?= $visible ? 'secundario' : '' ?>" aria-label="<?= $visible ? 'Ocultar' : 'Mostrar' ?> la categoría <?= e($c['nombre']) ?>">
+              <?= admin_icono($visible ? 'ocultar' : 'ver') ?> <?= $visible ? 'Ocultar' : 'Mostrar' ?>
+            </button>
+          </form>
+        <?php endif; ?>
+        <?php if ($puedeEditar || $puedeEliminar): ?>
+          <button type="button" class="btn mini secundario" data-abrir-modal="modal-categoria-<?= $id ?>"><?= admin_icono('editar') ?> Editar</button>
+        <?php endif; ?>
+      </div>
+    </div>
+
+    <details class="cat-subs" <?= $abierta === $id ? 'open' : '' ?>>
+      <summary><?= admin_icono('chevron') ?> Subcategorías (<?= count($subs) ?>)</summary>
+      <div class="cat-subs-cuerpo">
+        <?php foreach ($subs as $s): $sid = (int) $s['id']; ?>
+          <div class="cat-sub">
+            <form method="post" action="categorias.php">
+              <?= csrf_field() ?>
+              <input type="hidden" name="accion" value="guardar_subcategoria">
+              <input type="hidden" name="id" value="<?= $sid ?>">
+              <input type="text" name="nombre" required maxlength="100" value="<?= e($s['nombre']) ?>" aria-label="Nombre de la subcategoría">
+              <select name="categoria_id" aria-label="Categoría a la que pertenece">
+                <?php foreach ($categorias as $op): ?>
+                  <option value="<?= (int) $op['id'] ?>" <?= (int) $op['id'] === $id ? 'selected' : '' ?>><?= e($op['nombre']) ?></option>
+                <?php endforeach; ?>
+              </select>
+              <input type="number" name="orden" value="<?= (int) $s['orden'] ?>" aria-label="Orden">
+              <span class="cat-sub-total"><?= (int) $s['total_productos'] ?> prod.</span>
+              <?php if ($puedeEditar): ?>
+                <button type="submit" class="btn mini secundario">Guardar</button>
               <?php endif; ?>
-              <button type="button" class="btn mini secundario" data-abrir-modal="<?= e($mid) ?>">Cambiar foto</button>
-            </div>
-          </td>
-          <td><input type="text" name="icono" maxlength="10" style="width:4.5rem" form="<?= e($fid) ?>" value="<?= e($c['icono'] ?? '') ?>"></td>
-          <td><input type="text" name="nombre" required maxlength="100" form="<?= e($fid) ?>" value="<?= e($c['nombre']) ?>"></td>
-          <td><input type="number" name="orden" style="width:5rem" form="<?= e($fid) ?>" value="<?= (int) $c['orden'] ?>"></td>
-          <td><input type="checkbox" name="visible" form="<?= e($fid) ?>" <?= !empty($c['visible']) ? 'checked' : '' ?>></td>
-          <td><?= (int) ($conteoSubs[$c['nombre']] ?? 0) ?></td>
-          <td>
-            <div class="acciones-fila">
-              <button type="submit" class="btn mini" form="<?= e($fid) ?>">Guardar</button>
-              <button type="button" class="btn mini peligro"
-                data-confirmar-eliminar="del-<?= e($fid) ?>"
-                data-confirmar-mensaje="¿Eliminar la categoría «<?= e($c['nombre']) ?>»? Solo se puede si no tiene productos.">Eliminar</button>
-            </div>
-          </td>
-        </tr>
+            </form>
+            <?php if ($puedeEliminar): ?>
+              <form method="post" action="categorias.php" id="del-sub-<?= $sid ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="accion" value="eliminar_subcategoria">
+                <input type="hidden" name="id" value="<?= $sid ?>">
+                <button type="button" class="btn mini peligro" aria-label="Eliminar <?= e($s['nombre']) ?>"
+                  data-confirmar-eliminar="del-sub-<?= $sid ?>"
+                  data-confirmar-mensaje="¿Eliminar la subcategoría «<?= e($s['nombre']) ?>»? Solo se puede si no tiene productos."><?= admin_icono('eliminar') ?></button>
+              </form>
+            <?php endif; ?>
+          </div>
         <?php endforeach; ?>
 
-        <!-- Fila para agregar categoría nueva -->
-        <tr>
-          <td>
-            <div class="portada-cell">
-              <span class="portada-vacia">Sin portada</span>
-              <button type="button" class="btn mini secundario" data-abrir-modal="modal-portada-nueva">Elegir foto</button>
-            </div>
-          </td>
-          <td><input type="text" name="icono" maxlength="10" style="width:4.5rem" form="cat-nueva" placeholder="—"></td>
-          <td><input type="text" name="nombre" required maxlength="100" form="cat-nueva" placeholder="Nueva categoría…"></td>
-          <td><input type="number" name="orden" style="width:5rem" form="cat-nueva" value="0"></td>
-          <td><input type="checkbox" name="visible" form="cat-nueva" checked></td>
-          <td>—</td>
-          <td><button type="submit" class="btn mini secundario" form="cat-nueva">+ Agregar</button></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+        <?php if ($puedeCrear): ?>
+          <form method="post" action="categorias.php" class="cat-sub-nueva">
+            <?= csrf_field() ?>
+            <input type="hidden" name="accion" value="guardar_subcategoria">
+            <input type="hidden" name="id" value="0">
+            <input type="hidden" name="categoria_id" value="<?= $id ?>">
+            <input type="hidden" name="orden" value="<?= count($subs) ?>">
+            <input type="text" name="nombre" required maxlength="100" placeholder="Nueva subcategoría…" aria-label="Nueva subcategoría">
+            <button type="submit" class="btn mini secundario">+ Agregar</button>
+          </form>
+        <?php endif; ?>
+      </div>
+    </details>
+  </li>
+  <?php endforeach; ?>
+</ul>
+<p class="ur-vacio" id="cat-vacio" hidden>Ninguna categoría coincide.</p>
 
-  <!-- Formularios de categorías (fuera de la tabla, asociados por form="id") -->
-  <?php foreach ($categorias as $c): $fid = 'cat-' . $c['id']; ?>
-    <form id="<?= e($fid) ?>" method="post" action="categorias.php" enctype="multipart/form-data">
+<?php foreach ($categorias as $c): $id = (int) $c['id']; $prods = (int) $c['total_productos']; ?>
+  <?php if (!$puedeEditar && !$puedeEliminar) break; ?>
+  <dialog class="modal-portada modal-pedido" id="modal-categoria-<?= $id ?>">
+    <h3>Editar «<?= e($c['nombre']) ?>»</h3>
+    <?php if (empty($c['visible'])): ?>
+      <p class="cat-aviso">Está oculta. Guardar los cambios no la publica.</p>
+    <?php endif; ?>
+    <form method="post" action="categorias.php" enctype="multipart/form-data">
       <?= csrf_field() ?>
       <input type="hidden" name="accion" value="guardar_categoria">
-      <input type="hidden" name="id" value="<?= (int) $c['id'] ?>">
+      <input type="hidden" name="id" value="<?= $id ?>">
+      <?php campos_categoria('cat-' . $id, $c, $fotosPortadas); ?>
+      <div class="modal-portada-acciones">
+        <?php if ($puedeEliminar && $prods === 0): ?>
+          <button type="button" class="btn mini peligro cat-eliminar"
+            data-confirmar-eliminar="del-cat-<?= $id ?>"
+            data-confirmar-mensaje="¿Eliminar la categoría «<?= e($c['nombre']) ?>»? Esta acción no se puede deshacer.">Eliminar</button>
+        <?php elseif ($puedeEliminar): ?>
+          <small class="cat-eliminar">Tiene productos: no se puede eliminar, pero sí ocultar.</small>
+        <?php endif; ?>
+        <button type="button" class="btn mini secundario" data-cerrar-modal>Cancelar</button>
+        <?php if ($puedeEditar): ?>
+          <button type="submit" class="btn mini">Guardar cambios</button>
+        <?php endif; ?>
+      </div>
     </form>
-    <form id="del-<?= e($fid) ?>" method="post" action="categorias.php">
-      <?= csrf_field() ?>
-      <input type="hidden" name="accion" value="eliminar_categoria">
-      <input type="hidden" name="id" value="<?= (int) $c['id'] ?>">
-    </form>
-  <?php endforeach; ?>
-  <form id="cat-nueva" method="post" action="categorias.php" enctype="multipart/form-data">
-    <?= csrf_field() ?>
-    <input type="hidden" name="accion" value="guardar_categoria">
-    <input type="hidden" name="id" value="0">
-  </form>
+    <?php if ($puedeEliminar && $prods === 0): ?>
+      <form method="post" action="categorias.php" id="del-cat-<?= $id ?>">
+        <?= csrf_field() ?>
+        <input type="hidden" name="accion" value="eliminar_categoria">
+        <input type="hidden" name="id" value="<?= $id ?>">
+      </form>
+    <?php endif; ?>
+  </dialog>
+<?php endforeach; ?>
 
-  <!-- Modales de portada (uno por categoría + uno para la fila nueva). Los
-       campos de imagen se asocian con form="cat-N", así que "Guardar" desde
-       el modal envía el mismo <form> de la fila (nombre/orden/visible ya
-       en ese form vía el mismo atributo). -->
-  <?php foreach ($categorias as $c): $fid = 'cat-' . $c['id']; $mid = 'modal-portada-' . $c['id']; ?>
-    <dialog class="modal-portada" id="<?= e($mid) ?>">
-      <h3>Portada de «<?= e($c['nombre']) ?>»</h3>
-      <?php if (!empty($c['imagen_portada'])): ?>
-        <img class="modal-portada-preview" src="../<?= e($c['imagen_portada']) ?>" alt="">
-      <?php endif; ?>
-      <label for="<?= e($mid) ?>-archivo">Subir foto nueva</label>
-      <input type="file" id="<?= e($mid) ?>-archivo" name="imagen_portada" form="<?= e($fid) ?>" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-      <small>JPG, PNG o WebP · máx. 3 MB · se convierte a WebP automáticamente.</small>
-      <label for="<?= e($mid) ?>-select">O elegir una ya subida</label>
-      <select id="<?= e($mid) ?>-select" name="imagen_portada_select" form="<?= e($fid) ?>">
-        <option value="">— No cambiar —</option>
-        <?php $portadaActual = basename($c['imagen_portada'] ?? ''); ?>
-        <?php foreach ($fotosPortadas as $f): ?>
-          <option value="<?= e($f) ?>" <?= $portadaActual === $f ? 'selected' : '' ?>><?= e($f) ?></option>
-        <?php endforeach; ?>
-      </select>
+<?php if ($puedeCrear): ?>
+  <dialog class="modal-portada modal-pedido" id="modal-categoria-nueva">
+    <h3>Categoría nueva</h3>
+    <form method="post" action="categorias.php" enctype="multipart/form-data">
+      <?= csrf_field() ?>
+      <input type="hidden" name="accion" value="guardar_categoria">
+      <input type="hidden" name="id" value="0">
+      <?php campos_categoria('cat-nueva', null, $fotosPortadas); ?>
+      <label class="check-row cat-publicar">
+        <input type="checkbox" name="visible"> Mostrarla ya en el sitio
+      </label>
+      <small>Sin marcar se crea oculta, para cargarle productos primero.</small>
       <div class="modal-portada-acciones">
         <button type="button" class="btn mini secundario" data-cerrar-modal>Cancelar</button>
-        <button type="submit" class="btn mini" form="<?= e($fid) ?>">Guardar</button>
+        <button type="submit" class="btn mini">Crear categoría</button>
       </div>
-    </dialog>
-  <?php endforeach; ?>
-
-  <dialog class="modal-portada" id="modal-portada-nueva">
-    <h3>Portada de la categoría nueva</h3>
-    <label for="modal-portada-nueva-archivo">Subir foto nueva</label>
-    <input type="file" id="modal-portada-nueva-archivo" name="imagen_portada" form="cat-nueva" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-    <small>JPG, PNG o WebP · máx. 3 MB · se convierte a WebP automáticamente.</small>
-    <label for="modal-portada-nueva-select">O elegir una ya subida</label>
-    <select id="modal-portada-nueva-select" name="imagen_portada_select" form="cat-nueva">
-      <option value="">— Sin portada —</option>
-      <?php foreach ($fotosPortadas as $f): ?>
-        <option value="<?= e($f) ?>"><?= e($f) ?></option>
-      <?php endforeach; ?>
-    </select>
-    <div class="modal-portada-acciones">
-      <button type="button" class="btn mini secundario" data-cerrar-modal>Cancelar</button>
-      <button type="submit" class="btn mini secundario" form="cat-nueva">+ Agregar categoría</button>
-    </div>
+    </form>
   </dialog>
-</div>
+<?php endif; ?>
 
-<div class="panel">
-  <h2>Subcategorías (<?= count($subcategorias) ?>)</h2>
-  <div class="tabla-scroll">
-    <table class="tabla">
-      <thead>
-        <tr><th>Categoría</th><th>Nombre</th><th>Orden</th><th>Acciones</th></tr>
-      </thead>
-      <tbody>
-        <?php foreach ($subcategorias as $s): $fid = 'sub-' . $s['id']; ?>
-        <tr>
-          <td>
-            <select name="categoria_id" form="<?= e($fid) ?>">
-              <?php foreach ($categorias as $c): ?>
-                <option value="<?= (int) $c['id'] ?>" <?= (int)$c['id'] === (int)$s['categoria_id'] ? 'selected' : '' ?>><?= e($c['nombre']) ?></option>
-              <?php endforeach; ?>
-            </select>
-          </td>
-          <td><input type="text" name="nombre" required maxlength="100" form="<?= e($fid) ?>" value="<?= e($s['nombre']) ?>"></td>
-          <td><input type="number" name="orden" style="width:5rem" form="<?= e($fid) ?>" value="<?= (int) $s['orden'] ?>"></td>
-          <td>
-            <div class="acciones-fila">
-              <button type="submit" class="btn mini" form="<?= e($fid) ?>">Guardar</button>
-              <button type="button" class="btn mini peligro"
-                data-confirmar-eliminar="del-<?= e($fid) ?>"
-                data-confirmar-mensaje="¿Eliminar la subcategoría «<?= e($s['nombre']) ?>»? Solo se puede si no tiene productos.">Eliminar</button>
-            </div>
-          </td>
-        </tr>
-        <?php endforeach; ?>
+<script>
+(function () {
+  var items = document.querySelectorAll('.cat-item');
+  var botones = document.querySelectorAll('[data-filtro]');
+  var buscar = document.getElementById('cat-buscar');
+  var vacio = document.getElementById('cat-vacio');
+  var filtro = sessionStorage.getItem('lirios-cat-filtro') || 'todas';
 
-        <!-- Fila para agregar subcategoría nueva -->
-        <tr>
-          <td>
-            <select name="categoria_id" form="sub-nueva">
-              <?php foreach ($categorias as $c): ?>
-                <option value="<?= (int) $c['id'] ?>"><?= e($c['nombre']) ?></option>
-              <?php endforeach; ?>
-            </select>
-          </td>
-          <td><input type="text" name="nombre" required maxlength="100" form="sub-nueva" placeholder="Nueva subcategoría…"></td>
-          <td><input type="number" name="orden" style="width:5rem" form="sub-nueva" value="0"></td>
-          <td><button type="submit" class="btn mini secundario" form="sub-nueva">+ Agregar</button></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  function normalizar(t) {
+    return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
 
-  <!-- Formularios de subcategorías (fuera de la tabla, asociados por form="id") -->
-  <?php foreach ($subcategorias as $s): $fid = 'sub-' . $s['id']; ?>
-    <form id="<?= e($fid) ?>" method="post" action="categorias.php">
-      <?= csrf_field() ?>
-      <input type="hidden" name="accion" value="guardar_subcategoria">
-      <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
-    </form>
-    <form id="del-<?= e($fid) ?>" method="post" action="categorias.php">
-      <?= csrf_field() ?>
-      <input type="hidden" name="accion" value="eliminar_subcategoria">
-      <input type="hidden" name="id" value="<?= (int) $s['id'] ?>">
-    </form>
-  <?php endforeach; ?>
-  <form id="sub-nueva" method="post" action="categorias.php">
-    <?= csrf_field() ?>
-    <input type="hidden" name="accion" value="guardar_subcategoria">
-    <input type="hidden" name="id" value="0">
-  </form>
-</div>
+  function aplicar() {
+    var q = normalizar(buscar.value.trim());
+    var n = 0;
+    items.forEach(function (item) {
+      var ok = (filtro === 'todas' || (filtro === 'visibles') === (item.dataset.visible === '1'))
+        && normalizar(item.dataset.nombre).indexOf(q) !== -1;
+      item.hidden = !ok;
+      if (ok) n++;
+    });
+    vacio.hidden = n !== 0;
+    botones.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.filtro === filtro)); });
+  }
+
+  botones.forEach(function (b) {
+    b.addEventListener('click', function () {
+      filtro = b.dataset.filtro;
+      sessionStorage.setItem('lirios-cat-filtro', filtro);
+      aplicar();
+    });
+  });
+  buscar.addEventListener('input', aplicar);
+  aplicar();
+})();
+</script>
 
 <?php admin_footer(); ?>

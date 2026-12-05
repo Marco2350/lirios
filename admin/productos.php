@@ -278,7 +278,7 @@ if ($fQ !== '') {
     $params['f_q'] = '%' . $fQ . '%';
 }
 
-$sqlProductos = 'SELECT p.*, c.id AS categoria_id, c.nombre AS categoria_nombre, s.nombre AS subcategoria_nombre
+$sqlProductos = 'SELECT p.*, c.id AS categoria_id, c.nombre AS categoria_nombre, c.visible AS categoria_visible, s.nombre AS subcategoria_nombre
      FROM productos p
      JOIN subcategorias s ON s.id = p.subcategoria_id
      JOIN categorias c ON c.id = s.categoria_id';
@@ -592,7 +592,7 @@ admin_header('Productos del catálogo', 'productos.php');
               <strong><?= e($p['nombre']) ?></strong>
               <?php if (!empty($p['destacado'])): ?> <span class="badge destacado">Destacado</span><?php endif; ?>
             </td>
-            <td><?= e($p['categoria_nombre']) ?></td>
+            <td><?= e($p['categoria_nombre']) ?><?= empty($p['categoria_visible']) ? ' <span class="badge no">Oculta</span>' : '' ?></td>
             <td><?= $p['subcategoria_nombre'] === 'General' ? '—' : e($p['subcategoria_nombre']) ?></td>
             <td>L. <?= number_format((float) $p['precio'], 2) ?></td>
             <td><span class="badge <?= !empty($p['disponible']) ? 'si' : 'no' ?>"><?= !empty($p['disponible']) ? 'Disponible' : 'Agotado' ?></span></td>
