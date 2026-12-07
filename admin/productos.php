@@ -42,6 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $precio = limpiar_precio($_POST['precio'] ?? '');
         $descripcion = limpiar_texto($_POST['descripcion'] ?? '', 1000);
         $descripcion = $descripcion !== '' ? $descripcion : null;
+        $nombrePublico = limpiar_texto($_POST['nombre_publico'] ?? '', 100);
+        $nombrePublico = $nombrePublico !== '' ? $nombrePublico : null;
 
         if ($subcategoriaId <= 0) {
             flash('error', 'Elige una subcategoría para el producto.');
@@ -85,12 +87,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        y los indicadores de entrega/destacado no se tocan. */
                     $stmt = db()->prepare(
                         'UPDATE productos SET subcategoria_id=:sub, imagen=:imagen, precio=:precio,
-                                descripcion=:descripcion
+                                descripcion=:descripcion, nombre_publico=:np
                          WHERE id=:id'
                     );
                     $stmt->execute([
                         'sub' => $subcategoriaId, 'imagen' => $rutaImagen,
-                        'precio' => $precio, 'descripcion' => $descripcion, 'id' => $idOriginal,
+                        'precio' => $precio, 'descripcion' => $descripcion, 'np' => $nombrePublico, 'id' => $idOriginal,
                     ]);
                     $msj = 'Producto actualizado.';
                 } else {
@@ -109,12 +111,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $slug = slug_unico('productos', slugify($nombre));
                     $stmt = db()->prepare(
                         'INSERT INTO productos
-                            (subcategoria_id, slug, nombre, descripcion_corta, descripcion, imagen,
+                            (subcategoria_id, slug, nombre, nombre_publico, descripcion_corta, descripcion, imagen,
                              incluye, precio, entrega_disponible, retiro_tienda_disponible, disponible, destacado)
-                         VALUES (:sub, :slug, :nombre, :corta, :descripcion, :imagen, :incluye, :precio, 1, 1, 1, 0)'
+                         VALUES (:sub, :slug, :nombre, :np, :corta, :descripcion, :imagen, :incluye, :precio, 1, 1, 1, 0)'
                     );
                     $stmt->execute([
-                        'sub' => $subcategoriaId, 'slug' => $slug, 'nombre' => $nombre,
+                        'sub' => $subcategoriaId, 'slug' => $slug, 'nombre' => $nombre, 'np' => $nombrePublico,
                         'corta' => $nombre, 'descripcion' => $descripcion, 'imagen' => $rutaImagen,
                         'incluye' => INCLUYE_POR_DEFECTO, 'precio' => $precio,
                     ]);
@@ -387,6 +389,11 @@ admin_header('Productos del catálogo', 'productos.php');
         <input type="number" id="precio" name="precio" min="0" step="0.01" required placeholder="L." value="<?= e($editando['precio'] ?? '') ?>">
       </div>
       <div class="full">
+        <label for="nombre_publico">Nombre del arreglo</label>
+        <input type="text" id="nombre_publico" name="nombre_publico" maxlength="100" placeholder="Ej. Ramo Primavera" value="<?= e($editando['nombre_publico'] ?? '') ?>">
+        <small>Opcional · si lo dejas vacío, el arreglo se muestra sin nombre (solo precio). Si lo escribes, aparece en la tarjeta y en la ficha.</small>
+      </div>
+      <div class="full">
         <label for="descripcion">Descripción del arreglo</label>
         <textarea id="descripcion" name="descripcion" rows="3" maxlength="1000" placeholder="Ej. Ramo de 12 rosas rojas con follaje y envoltura premium"><?= e($editando['descripcion'] ?? '') ?></textarea>
         <small>Opcional · se muestra en la ficha del producto.</small>
@@ -589,7 +596,7 @@ admin_header('Productos del catálogo', 'productos.php');
           <tr>
             <td><?php if (!empty($p['imagen'])): ?><img class="mini" src="../<?= e($p['imagen']) ?>" alt=""><?php endif; ?></td>
             <td>
-              <strong><?= e($p['nombre']) ?></strong>
+              <strong><?= e($p['nombre']) ?></strong><?php if (!empty($p['nombre_publico'])): ?> <span class="badge" title="Nombre que se muestra en el sitio">«<?= e($p['nombre_publico']) ?>»</span><?php endif; ?>
               <?php if (!empty($p['destacado'])): ?> <span class="badge destacado">Destacado</span><?php endif; ?>
             </td>
             <td><?= e($p['categoria_nombre']) ?><?= empty($p['categoria_visible']) ? ' <span class="badge no">Oculta</span>' : '' ?></td>

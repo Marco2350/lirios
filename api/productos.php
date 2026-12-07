@@ -15,7 +15,7 @@ try {
     $orden = $_GET['orden'] ?? '';
     $busqueda = trim(mb_substr((string) ($_GET['q'] ?? ''), 0, 80, 'UTF-8'));
 
-    $sql = 'SELECT p.id, p.slug, p.nombre, p.descripcion_corta, p.descripcion, p.imagen,
+    $sql = 'SELECT p.id, p.slug, p.nombre, p.nombre_publico, p.descripcion_corta, p.descripcion, p.imagen,
                    p.incluye, p.precio, p.entrega_disponible, p.retiro_tienda_disponible,
                    p.disponible, p.destacado,
                    c.slug AS categoria_slug, c.nombre AS categoria_nombre, c.icono AS categoria_icono,
@@ -59,6 +59,7 @@ try {
             'id' => (int) $p['id'],
             'slug' => $p['slug'],
             'nombre' => $p['nombre'],
+            'nombrePublico' => $p['nombre_publico'],
             'descripcionCorta' => $p['descripcion_corta'],
             'descripcion' => $p['descripcion'],
             'imagen' => $p['imagen'],

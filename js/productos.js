@@ -48,6 +48,7 @@ function productCardHtml(producto) {
     <a class="card-img" href="producto.html?id=${encodeURIComponent(producto.slug)}" aria-label="Ver ${escapeHtml(producto.nombre)}">
       <img src="${escapeHtml(producto.imagen || 'images/logo.png')}" alt="${escapeHtml(producto.nombre)}" loading="lazy">
     </a>
+    ${producto.nombrePublico ? `<h3 class="card-name">${escapeHtml(producto.nombrePublico)}</h3>` : ''}
     <p class="card-price">${formatPrice(producto.precio)}</p>
     <div class="card-actions">
       <a class="btn btn-outline" href="producto.html?id=${encodeURIComponent(producto.slug)}">Ver detalle</a>
@@ -343,7 +344,7 @@ async function initProductDetail() {
     return;
   }
 
-  document.title = `${producto.nombre} — LIRIOS Floristería`;
+  document.title = `${producto.nombrePublico || producto.nombre} — LIRIOS Floristería`;
 
   // "General" es solo un valor interno para categorías sin subclasificación
   // real (ver CLAUDE.md) — nunca debe mostrarse al público, se usa el nombre
@@ -368,7 +369,7 @@ async function initProductDetail() {
       </div>
       <div class="product-info">
         <p class="card-occasion">${escapeHtml(ocasion)}</p>
-        <h1>${escapeHtml(producto.nombre)}</h1>
+        ${producto.nombrePublico ? `<h1>${escapeHtml(producto.nombrePublico)}</h1>` : ''}
         <p class="product-price" id="detail-price">${formatPrice(producto.precio)}</p>
         <p class="desc">${escapeHtml(producto.descripcion || producto.descripcionCorta)}</p>
         ${disponibilidad}

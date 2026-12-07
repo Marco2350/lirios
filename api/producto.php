@@ -19,7 +19,7 @@ try {
     }
 
     $stmt = db()->prepare(
-        'SELECT p.id, p.slug, p.nombre, p.descripcion_corta, p.descripcion, p.imagen,
+        'SELECT p.id, p.slug, p.nombre, p.nombre_publico, p.descripcion_corta, p.descripcion, p.imagen,
                 p.incluye, p.precio, p.entrega_disponible, p.retiro_tienda_disponible,
                 p.disponible, p.destacado,
                 s.id AS subcategoria_id, c.slug AS categoria_slug, c.nombre AS categoria_nombre,
@@ -39,7 +39,7 @@ try {
     }
 
     $relStmt = db()->prepare(
-        'SELECT p2.slug, p2.nombre, p2.imagen, p2.precio
+        'SELECT p2.slug, p2.nombre, p2.nombre_publico, p2.imagen, p2.precio
          FROM productos p2
          WHERE p2.subcategoria_id = :sub AND p2.id != :id AND p2.disponible = 1
          ORDER BY p2.destacado DESC, p2.nombre
@@ -49,6 +49,7 @@ try {
     $relacionados = array_map(fn($r) => [
         'slug' => $r['slug'],
         'nombre' => $r['nombre'],
+        'nombrePublico' => $r['nombre_publico'],
         'imagen' => $r['imagen'],
         'precio' => (float) $r['precio'],
     ], $relStmt->fetchAll());
@@ -58,6 +59,7 @@ try {
             'id' => (int) $p['id'],
             'slug' => $p['slug'],
             'nombre' => $p['nombre'],
+            'nombrePublico' => $p['nombre_publico'],
             'descripcionCorta' => $p['descripcion_corta'],
             'descripcion' => $p['descripcion'],
             'imagen' => $p['imagen'],

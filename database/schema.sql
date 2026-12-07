@@ -64,6 +64,7 @@ CREATE TABLE productos (
   subcategoria_id          INT NOT NULL,
   slug                     VARCHAR(140) NOT NULL UNIQUE,
   nombre                   VARCHAR(150) NOT NULL,
+  nombre_publico           VARCHAR(100) DEFAULT NULL, -- opcional: solo si tiene valor se muestra en el sitio (2026-12-06)
   descripcion_corta        VARCHAR(255) NOT NULL,
   descripcion              TEXT,
   imagen                   VARCHAR(255) DEFAULT NULL,
