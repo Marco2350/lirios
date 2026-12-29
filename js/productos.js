@@ -43,17 +43,28 @@ async function loadProductoDetalle(slug) {
 
 /* ---------- Tarjetas de producto ---------- */
 
-function productCardHtml(producto) {
+function productCardHtml(producto, indice = 0) {
+  const href = `producto.html?id=${encodeURIComponent(producto.slug)}`;
+  // --i escalona la entrada de las primeras tarjetas (tope de 7 para que
+  // las de más abajo no esperen de más).
   return `
-  <article class="product-card reveal" data-slug="${escapeHtml(producto.slug)}">
-    <a class="card-img" href="producto.html?id=${encodeURIComponent(producto.slug)}" aria-label="Ver ${escapeHtml(producto.nombre)}">
+  <article class="product-card reveal" data-slug="${escapeHtml(producto.slug)}" style="--i:${Math.min(Number(indice) || 0, 7)}">
+    <a class="card-img" href="${href}" aria-label="Ver ${escapeHtml(producto.nombre)}">
       <img src="${escapeHtml(producto.imagen || 'images/logo.png')}" alt="${escapeHtml(producto.nombre)}" loading="lazy">
+      <span class="card-view" aria-hidden="true">Ver detalle</span>
     </a>
-    ${producto.nombrePublico ? `<h3 class="card-name">${escapeHtml(producto.nombrePublico)}</h3>` : ''}
-    <p class="card-price">${formatPrice(producto.precio)}</p>
-    <div class="card-actions">
-      <a class="btn btn-outline" href="producto.html?id=${encodeURIComponent(producto.slug)}">Ver detalle</a>
-      <button type="button" class="btn" data-add="${escapeHtml(producto.slug)}">Agregar</button>
+    <div class="card-body">
+      <div class="card-info">
+        ${producto.nombrePublico ? `<h3 class="card-name">${escapeHtml(producto.nombrePublico)}</h3>` : ''}
+        <p class="card-price">${formatPrice(producto.precio)}</p>
+      </div>
+      <button type="button" class="card-add" data-add="${escapeHtml(producto.slug)}" aria-label="Agregar ${escapeHtml(producto.nombre)} al carrito">
+        <span class="card-add-icon" aria-hidden="true">
+          <svg class="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </span>
+        <span class="card-add-label">Agregar</span>
+      </button>
     </div>
   </article>`;
 }
@@ -76,23 +87,26 @@ function wireAddButtons(contenedor, productos) {
       imagen: producto.imagen,
     });
 
-    const originalText = btn.textContent;
-    btn.style.transition = 'all .15s ease';
-    btn.textContent = '✓ Agregado';
+    // Respuesta al toque: el botón pasa a "Agregado" con check y el
+    // contador del carrito da un pequeño salto.
+    const etiqueta = btn.querySelector('.card-add-label');
+    btn.classList.add('is-added');
     btn.disabled = true;
-    btn.style.backgroundColor = '#241F17';
-    btn.style.borderColor = '#241F17';
-    btn.style.color = '#FFFFFF';
+    if (etiqueta) etiqueta.textContent = 'Agregado';
+    const contador = document.getElementById('cart-count');
+    if (contador) {
+      contador.classList.remove('is-bumped');
+      void contador.offsetWidth;
+      contador.classList.add('is-bumped');
+    }
 
     showToast(`${producto.nombre} agregado al carrito`);
 
     setTimeout(() => {
-      btn.textContent = originalText;
+      btn.classList.remove('is-added');
       btn.disabled = false;
-      btn.style.backgroundColor = '';
-      btn.style.borderColor = '';
-      btn.style.color = '';
-    }, 1450);
+      if (etiqueta) etiqueta.textContent = 'Agregar';
+    }, 1600);
   });
 }
 
@@ -188,6 +202,68 @@ function initHeroTypewriter() {
     }
   };
   setTimeout(escribir, 550);
+}
+
+/* ---------- Estado de la tienda: abierto / cerrado (index.html) ---------- */
+
+// Horario de atención en minutos desde medianoche, por día (0 = domingo).
+// Si cambia el horario de la tienda, se cambia aquí y en el texto del HTML.
+const HORARIO_TIENDA = {
+  0: [10 * 60, 16 * 60],
+  1: [8 * 60 + 30, 18 * 60],
+  2: [8 * 60 + 30, 18 * 60],
+  3: [8 * 60 + 30, 18 * 60],
+  4: [8 * 60 + 30, 18 * 60],
+  5: [8 * 60 + 30, 18 * 60],
+  6: [8 * 60 + 30, 18 * 60],
+};
+
+function horaLegible(minutos) {
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a.m.' : 'p.m.'}`;
+}
+
+function initOpenStatus() {
+  const el = document.getElementById('open-status');
+  if (!el) return;
+  let dia;
+  let ahora;
+  try {
+    // Siempre la hora de Honduras, aunque el visitante esté en otro país.
+    const partes = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Tegucigalpa',
+      weekday: 'short',
+      hour: 'numeric',
+      minute: 'numeric',
+      hourCycle: 'h23',
+    }).formatToParts(new Date());
+    const valor = (tipo) => partes.find((p) => p.type === tipo)?.value;
+    dia = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(valor('weekday'));
+    ahora = Number(valor('hour')) * 60 + Number(valor('minute'));
+  } catch {
+    return;
+  }
+  if (dia < 0 || Number.isNaN(ahora)) return;
+
+  const [abre, cierra] = HORARIO_TIENDA[dia];
+  let abierto = false;
+  let estado = 'Cerrado';
+  let detalle;
+  if (ahora >= abre && ahora < cierra) {
+    abierto = true;
+    estado = 'Abierto ahora';
+    detalle = `cierra a las ${horaLegible(cierra)}`;
+  } else if (ahora < abre) {
+    detalle = `abre hoy a las ${horaLegible(abre)}`;
+  } else {
+    detalle = `abre mañana a las ${horaLegible(HORARIO_TIENDA[(dia + 1) % 7][0])}`;
+  }
+
+  el.classList.toggle('is-open', abierto);
+  el.innerHTML = `<span class="open-status-dot" aria-hidden="true"></span><span>${estado} <span class="open-status-detail">· ${detalle}</span></span>`;
+  el.hidden = false;
 }
 
 /* ---------- Banda de categorías en movimiento (index.html) ---------- */
@@ -565,6 +641,7 @@ function reportarErrorCarga(contenedorId) {
 }
 
 initHeroTypewriter();
+initOpenStatus();
 initCategoryGrid().catch(() => reportarErrorCarga('home-category-grid'));
 initCategoryMarquee().catch(() => {});
 initFeatured().catch(() => reportarErrorCarga('featured-grid'));
