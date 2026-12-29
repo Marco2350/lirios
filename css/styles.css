@@ -714,6 +714,150 @@ p {
   color: var(--mostaza-light);
 }
 
+/* Titular del hero con efecto de escritura (initHeroTypewriter en
+   productos.js): cada letra ya ocupa su lugar desde el inicio, solo se
+   va haciendo visible, así el texto no salta de línea mientras se escribe. */
+.hero-copy h1 .tw-char {
+  opacity: 0;
+}
+
+.hero-copy h1 .tw-char.on {
+  opacity: 1;
+}
+
+.hero-copy h1 .tw-char.tw-caret {
+  box-shadow: 0.07em 0 0 var(--mostaza-light);
+}
+
+.hero-copy h1.tw-done .tw-char.tw-caret {
+  animation: tw-blink 0.9s steps(1) 4 both;
+}
+
+@keyframes tw-blink {
+  0% { box-shadow: 0.07em 0 0 var(--mostaza-light); }
+  50%, 100% { box-shadow: 0.07em 0 0 transparent; }
+}
+
+/* ---------- Banda de categorías en movimiento (home) ----------
+   Se llena desde /api/categorias.php (initCategoryMarquee en
+   productos.js): al agregar, quitar u ocultar una categoría en el panel,
+   la banda cambia sola. */
+.category-marquee {
+  position: relative;
+  overflow: hidden;
+  padding-block: clamp(1.25rem, 2.6vw, 1.9rem);
+  /* Fondo carbón con un filo dorado arriba y abajo (misma textura de marca) */
+  border-block: 2px solid transparent;
+  background:
+    linear-gradient(var(--carbon), var(--carbon)) padding-box,
+    var(--gold-shine) border-box;
+}
+
+/* Los nombres se desvanecen hacia los bordes de la banda */
+.category-marquee::before,
+.category-marquee::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: min(12%, 140px);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.category-marquee::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--carbon) 15%, transparent);
+}
+
+.category-marquee::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--carbon) 15%, transparent);
+}
+
+.category-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll var(--marquee-duration, 40s) linear infinite;
+}
+
+.category-marquee:hover .category-marquee-track,
+.category-marquee:focus-within .category-marquee-track {
+  animation-play-state: paused;
+}
+
+.category-marquee-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.category-marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(1.6rem, 3.4vw, 2.8rem);
+  padding-left: clamp(1.6rem, 3.4vw, 2.8rem);
+  color: var(--blanco);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+/* Uno sí, uno no: versalitas doradas, para dar ritmo editorial */
+.category-marquee-item.is-alt {
+  color: var(--mostaza-light);
+  font-family: var(--font-body);
+  font-style: normal;
+  font-weight: 700;
+  font-size: clamp(0.78rem, 1.5vw, 0.95rem);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+
+.category-marquee-label {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0 1px;
+  padding-bottom: 0.18em;
+  transition: color 0.25s ease, background-size 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.category-marquee-item:hover,
+.category-marquee-item:focus-visible {
+  color: var(--mostaza-light);
+}
+
+.category-marquee-item.is-alt:hover,
+.category-marquee-item.is-alt:focus-visible {
+  color: var(--blanco);
+}
+
+.category-marquee-item:hover .category-marquee-label,
+.category-marquee-item:focus-visible .category-marquee-label {
+  background-size: 100% 1px;
+}
+
+/* Separador: destello dorado de cuatro puntas */
+.category-marquee-item::after {
+  content: "";
+  width: clamp(12px, 1.6vw, 16px);
+  aspect-ratio: 1;
+  background: var(--gold-shine);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  flex-shrink: 0;
+}
+
+@keyframes marquee-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
 /* Entrada orquestada del hero (se anula con prefers-reduced-motion) */
 @keyframes hero-rise {
   from { opacity: 0; transform: translateY(26px); }
@@ -872,6 +1016,12 @@ p {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(242px, 1fr));
   gap: clamp(22px, 3vw, 34px);
+}
+
+/* "Los más elegidos" del home: siempre 3 tarjetas, centradas */
+#featured-grid {
+  grid-template-columns: repeat(auto-fit, minmax(242px, 300px));
+  justify-content: center;
 }
 
 .product-card {
@@ -2354,6 +2504,15 @@ p {
   .reveal {
     opacity: 1;
     transform: none;
+  }
+
+  /* Sin movimiento: la banda queda quieta y se recorre arrastrando */
+  .category-marquee {
+    overflow-x: auto;
+  }
+
+  .category-marquee-track {
+    animation: none;
   }
 }
 

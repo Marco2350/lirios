@@ -27,6 +27,7 @@ async function loadProductos(params = {}) {
   if (params.subcategoria) qs.set('subcategoria', params.subcategoria);
   if (params.orden) qs.set('orden', params.orden);
   if (params.q) qs.set('q', params.q);
+  if (params.top) qs.set('top', params.top);
   const url = 'api/productos.php' + (qs.toString() ? '?' + qs.toString() : '');
   const res = await fetch(url);
   if (!res.ok) throw new Error('No se pudo cargar el catálogo');
@@ -140,12 +141,118 @@ async function initCategoryGrid() {
     .join('');
 }
 
+/* ---------- Titular del hero con efecto de escritura (index.html) ---------- */
+
+function initHeroTypewriter() {
+  const h1 = document.querySelector('.hero-copy h1');
+  if (!h1) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  // El lector de pantalla lee el titular completo, no letra por letra.
+  h1.setAttribute('aria-label', h1.textContent.replace(/\s+/g, ' ').trim());
+
+  // Envuelve cada letra en un <span> invisible, conservando <br> y <em>.
+  const chars = [];
+  const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
+  const textos = [];
+  while (walker.nextNode()) textos.push(walker.currentNode);
+  textos.forEach((nodo) => {
+    const frag = document.createDocumentFragment();
+    for (const letra of nodo.textContent) {
+      if (/\s/.test(letra)) {
+        frag.appendChild(document.createTextNode(letra));
+        continue;
+      }
+      const span = document.createElement('span');
+      span.className = 'tw-char';
+      span.setAttribute('aria-hidden', 'true');
+      span.textContent = letra;
+      frag.appendChild(span);
+      chars.push(span);
+    }
+    nodo.replaceWith(frag);
+  });
+  if (!chars.length) return;
+
+  let i = 0;
+  const escribir = () => {
+    if (i > 0) chars[i - 1].classList.remove('tw-caret');
+    chars[i].classList.add('on', 'tw-caret');
+    i += 1;
+    if (i < chars.length) {
+      // Pausa un poco más larga después de una coma o punto, como al escribir.
+      const pausa = /[.,;:]/.test(chars[i - 1].textContent) ? 260 : 38 + Math.random() * 40;
+      setTimeout(escribir, pausa);
+    } else {
+      h1.classList.add('tw-done');
+    }
+  };
+  setTimeout(escribir, 550);
+}
+
+/* ---------- Banda de categorías en movimiento (index.html) ---------- */
+
+async function initCategoryMarquee() {
+  const banda = document.getElementById('category-marquee');
+  if (!banda) return;
+  const categorias = (await loadCategorias()).filter((c) => c.visible);
+  if (!categorias.length) return;
+
+  // desde = posición del primer nombre de esta tanda, para alternar el estilo
+  // (uno en cursiva, uno en versalitas) sin que se repita al dar la vuelta.
+  const itemsHtml = (oculto, desde = 0) =>
+    categorias
+      .map(
+        (c, i) =>
+          `<a class="category-marquee-item${(desde + i) % 2 ? ' is-alt' : ''}" href="categoria.html?slug=${encodeURIComponent(
+            c.slug
+          )}"${oculto ? ' tabindex="-1"' : ''}><span class="category-marquee-label">${escapeHtml(c.nombre)}</span></a>`
+      )
+      .join('');
+
+  const track = document.createElement('div');
+  track.className = 'category-marquee-track';
+  const grupo = document.createElement('div');
+  grupo.className = 'category-marquee-group';
+  grupo.innerHTML = itemsHtml(false);
+  track.appendChild(grupo);
+  banda.replaceChildren(track);
+  banda.hidden = false;
+
+  // Con pocas categorías se repite la lista hasta cubrir el ancho de la
+  // pantalla; así la banda nunca muestra un hueco al dar la vuelta.
+  const anchoBase = grupo.getBoundingClientRect().width || 1;
+  let repeticiones = Math.min(12, Math.max(1, Math.ceil(window.innerWidth / anchoBase)));
+  // Total par de nombres: así la alternancia de estilos empalma bien en la vuelta.
+  if ((categorias.length * repeticiones) % 2) repeticiones += 1;
+  for (let n = 1; n < repeticiones; n += 1) {
+    grupo.insertAdjacentHTML('beforeend', itemsHtml(true, n * categorias.length));
+  }
+
+  // Segunda copia idéntica: la animación avanza -50% y vuelve a empezar sin corte.
+  const copia = grupo.cloneNode(true);
+  copia.setAttribute('aria-hidden', 'true');
+  copia.querySelectorAll('a').forEach((a) => a.setAttribute('tabindex', '-1'));
+  track.appendChild(copia);
+
+  // Velocidad constante (~55 px por segundo) sin importar cuántas categorías haya.
+  const segundos = Math.max(18, Math.round(grupo.getBoundingClientRect().width / 55));
+  track.style.setProperty('--marquee-duration', `${segundos}s`);
+}
+
 /* ---------- Destacados (index.html) ---------- */
 
 async function initFeatured() {
   const grid = document.getElementById('featured-grid');
   if (!grid) return;
-  const productos = (await loadProductos()).filter((p) => p.destacado).slice(0, 4);
+  // Top 3 de arreglos más pedidos, calculado por api/productos.php?top=3 a
+  // partir de los pedidos registrados (ya no depende de la marca "destacado").
+  const productos = await loadProductos({ top: 3 });
+  if (!productos.length) {
+    // Sin pedidos registrados todavía: se oculta la sección en vez de dejarla vacía.
+    grid.closest('section')?.setAttribute('hidden', '');
+    return;
+  }
   grid.innerHTML = productos.map(productCardHtml).join('');
   wireAddButtons(grid, productos);
   revealNow(grid);
@@ -457,7 +564,9 @@ function reportarErrorCarga(contenedorId) {
   }
 }
 
+initHeroTypewriter();
 initCategoryGrid().catch(() => reportarErrorCarga('home-category-grid'));
+initCategoryMarquee().catch(() => {});
 initFeatured().catch(() => reportarErrorCarga('featured-grid'));
 initCatalog().catch(() => reportarErrorCarga('catalog-grid'));
 initCategoryPage().catch(() => reportarErrorCarga('category-grid'));

@@ -2,6 +2,12 @@
 /**
  * GET /api/productos.php[?categoria=slug&subcategoria=slug&orden=asc|desc&q=texto]
  * Catálogo completo (o filtrado), consultado en vivo desde MySQL.
+ *
+ * GET /api/productos.php?top=N  (N de 1 a 12)
+ * Los N arreglos más pedidos — alimenta "Los más elegidos" del home. Cuenta
+ * las unidades registradas en pedido_items: primero las de los últimos 90
+ * días y, para desempatar o completar, las de todo el historial. Solo entran
+ * productos disponibles de categorías visibles que tengan al menos un pedido.
  */
 
 declare(strict_types=1);
@@ -14,6 +20,7 @@ try {
     $subcategoriaSlug = trim((string) ($_GET['subcategoria'] ?? ''));
     $orden = $_GET['orden'] ?? '';
     $busqueda = trim(mb_substr((string) ($_GET['q'] ?? ''), 0, 80, 'UTF-8'));
+    $top = max(0, min(12, (int) ($_GET['top'] ?? 0)));
 
     $sql = 'SELECT p.id, p.slug, p.nombre, p.nombre_publico, p.descripcion_corta, p.descripcion, p.imagen,
                    p.incluye, p.precio, p.entrega_disponible, p.retiro_tienda_disponible,
@@ -22,8 +29,19 @@ try {
                    s.slug AS subcategoria_slug, s.nombre AS subcategoria_nombre
             FROM productos p
             JOIN subcategorias s ON s.id = p.subcategoria_id
-            JOIN categorias c ON c.id = s.categoria_id
-            WHERE p.disponible = 1 AND c.visible = 1';
+            JOIN categorias c ON c.id = s.categoria_id';
+    if ($top > 0) {
+        $sql .= ' JOIN (
+                      SELECT pi.producto_id,
+                             SUM(CASE WHEN pe.creado_en >= (NOW() - INTERVAL 90 DAY) THEN pi.cantidad ELSE 0 END) AS unidades_recientes,
+                             SUM(pi.cantidad) AS unidades_total
+                      FROM pedido_items pi
+                      JOIN pedidos pe ON pe.id = pi.pedido_id
+                      WHERE pi.producto_id IS NOT NULL
+                      GROUP BY pi.producto_id
+                  ) v ON v.producto_id = p.id';
+    }
+    $sql .= ' WHERE p.disponible = 1 AND c.visible = 1';
     $params = [];
 
     if ($categoriaSlug !== '') {
@@ -42,7 +60,10 @@ try {
         $params['q3'] = $comodin;
     }
 
-    if ($orden === 'asc') {
+    if ($top > 0) {
+        // $top ya es un entero acotado entre 1 y 12, no un valor crudo del usuario.
+        $sql .= ' ORDER BY v.unidades_recientes DESC, v.unidades_total DESC, p.nombre LIMIT ' . $top;
+    } elseif ($orden === 'asc') {
         $sql .= ' ORDER BY p.precio ASC, p.nombre';
     } elseif ($orden === 'desc') {
         $sql .= ' ORDER BY p.precio DESC, p.nombre';

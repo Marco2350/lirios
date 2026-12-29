@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600&family=Arimo:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=36">
+  <link rel="stylesheet" href="css/styles.css?v=42">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -127,6 +127,9 @@
       </a>
     </section>
 
+    <!-- Banda de categorías en movimiento: se llena en vivo desde /api/categorias.php -->
+    <nav class="category-marquee" id="category-marquee" aria-label="Categorías del catálogo" hidden></nav>
+
     <!-- Franja de información -->
     <section class="info-strip">
       <div class="container info-strip-inner">
@@ -172,9 +175,9 @@
     <section class="section" id="destacados">
       <div class="container">
         <div class="section-head centered">
-          <span class="eyebrow">Selección de la casa</span>
+          <span class="eyebrow">Los favoritos de nuestros clientes</span>
           <h2>Los más elegidos</h2>
-          <p class="muted">Arreglos creados con flores de temporada. Cada uno se prepara el mismo día.</p>
+          <p class="muted">Los tres arreglos más pedidos por nuestros clientes. Cada uno se prepara el mismo día.</p>
         </div>
         <div class="product-grid" id="featured-grid">
           <!-- Se llena en vivo desde /api/productos.php (MySQL) -->
@@ -320,6 +323,6 @@
     }
   </script>
   <script type="module" src="js/main.js?v=8"></script>
-  <script type="module" src="js/productos.js?v=26"></script>
+  <script type="module" src="js/productos.js?v=32"></script>
 </body>
 </html>
