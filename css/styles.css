@@ -2999,3 +2999,202 @@ p {
 #recipient-fields[hidden] {
   display: none;
 }
+
+/* ==========================================================================
+   Apariencia propia por categoría (2026-12-31)
+   Fondo, colores y letra que se eligen en /admin/categorias.php. js/tema.js
+   pone la clase .tema-categoria en <html> y las variables --tema-*; solo
+   aplica en categoria.html y en la ficha (producto.html) de sus arreglos.
+   El footer, el FAB de WhatsApp y los avisos conservan la paleta de marca.
+   ========================================================================== */
+html.tema-categoria {
+  background-color: var(--tema-fondo);
+}
+
+html.tema-categoria body {
+  background-color: transparent;
+}
+
+/* La imagen de fondo va en una capa fija detrás de todo (y no como
+   background-attachment: fixed, que en iPhone se ve ampliado y borroso). */
+html.tema-categoria body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--tema-fondo);
+  background-image: var(--tema-fondo-img, none);
+  background-size: cover;
+  background-position: center;
+}
+
+/* La paleta de marca se reasigna solo dentro de estas zonas: todo lo que
+   ya usaba var(--mostaza) etc. toma los colores de la categoría. */
+html.tema-categoria .announce-bar,
+html.tema-categoria .site-header,
+html.tema-categoria main {
+  --crema: var(--tema-fondo);
+  --crema-suave: var(--tema-fondo-suave);
+  --mostaza: var(--tema-boton);
+  --mostaza-light: var(--tema-boton);
+  --mostaza-dark: var(--tema-texto);
+  --mostaza-texto: var(--tema-texto);
+}
+
+html.tema-categoria .announce-bar {
+  background-color: var(--tema-boton);
+  color: var(--tema-boton-texto);
+}
+
+html.tema-categoria .announce-bar-inner svg {
+  color: inherit;
+}
+
+html.tema-categoria .site-header {
+  background-color: var(--tema-fondo);
+  backdrop-filter: none;
+}
+
+html.tema-categoria .site-header.is-scrolled {
+  border-bottom-color: var(--tema-linea);
+}
+
+html.tema-categoria .site-nav a,
+html.tema-categoria .nav-dropdown summary,
+html.tema-categoria .cart-link {
+  color: var(--tema-texto);
+}
+
+html.tema-categoria .nav-toggle span {
+  background-color: var(--tema-texto);
+}
+
+html.tema-categoria .cart-count {
+  color: var(--tema-boton-texto);
+}
+
+/* --- Títulos y precios --- */
+html.tema-categoria main h1,
+html.tema-categoria main h2,
+html.tema-categoria main h3,
+html.tema-categoria main .card-price,
+html.tema-categoria main .category-chip {
+  color: var(--tema-texto);
+}
+
+html.tema-categoria main .eyebrow {
+  background-color: var(--tema-boton);
+  color: var(--tema-boton-texto);
+  box-shadow: none;
+}
+
+html.tema-categoria main .eyebrow::before {
+  background-color: var(--tema-boton-texto);
+}
+
+/* --- Portada: sin foto de banner, el título va sobre el fondo --- */
+html.tema-categoria .cat-hero {
+  min-height: 0;
+  background-image: none;
+  padding-block: clamp(34px, 6vw, 64px) clamp(20px, 3.5vw, 34px);
+}
+
+html.tema-categoria .cat-hero-scrim,
+html.tema-categoria .cat-hero-copy .eyebrow {
+  display: none;
+}
+
+html.tema-categoria .cat-hero-copy h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.7rem, 2.5vw, 1.4rem);
+  font-size: calc(clamp(2.1rem, 6.2vw, 3.3rem) * var(--tema-fuente-escala, 1));
+  line-height: 1.1;
+  text-transform: none;
+  text-shadow: none;
+  margin-block: 0 0.45rem;
+}
+
+html.tema-categoria .cat-hero-copy h1::before,
+html.tema-categoria .cat-hero-copy h1::after {
+  content: "";
+  flex: 0 1 clamp(22px, 8vw, 70px);
+  height: 1px;
+  background-color: var(--tema-linea);
+}
+
+html.tema-categoria .cat-hero-copy p {
+  color: var(--tema-texto);
+  font-family: var(--tema-fuente, var(--font-display));
+  font-style: var(--tema-fuente-estilo, italic);
+  font-size: calc(clamp(1.1rem, 3.2vw, 1.45rem) * var(--tema-fuente-escala, 1));
+  line-height: 1.3;
+  margin-bottom: 0;
+}
+
+/* --- Letra elegida (solo títulos: en botones y menús no se leería bien) --- */
+html.tema-con-fuente .cat-hero-copy h1,
+html.tema-con-fuente .product-info h1,
+html.tema-con-fuente main .section-head h2 {
+  font-family: var(--tema-fuente);
+  font-style: var(--tema-fuente-estilo);
+  font-weight: var(--tema-fuente-peso);
+  letter-spacing: 0;
+}
+
+html.tema-con-fuente .product-info h1,
+html.tema-con-fuente main .section-head h2 {
+  font-size: calc(clamp(2.05rem, 4.5vw, 2.85rem) * var(--tema-fuente-escala, 1));
+}
+
+/* --- Botones --- */
+html.tema-categoria main .btn,
+html.tema-categoria main .card-add,
+html.tema-categoria main .category-chip.selected {
+  background-color: var(--tema-boton);
+  background-image: none;
+  border-color: var(--tema-boton);
+  color: var(--tema-boton-texto);
+}
+
+html.tema-categoria main .btn {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+html.tema-categoria main .btn:hover,
+html.tema-categoria main .card-add:hover {
+  background-color: var(--tema-boton-hover);
+  border-color: var(--tema-boton-hover);
+  color: var(--tema-boton-texto);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+}
+
+html.tema-categoria main .btn-outline {
+  background-color: transparent;
+  border-color: var(--tema-texto);
+  color: var(--tema-texto);
+  box-shadow: none;
+}
+
+html.tema-categoria main .btn-outline:hover {
+  background-color: var(--tema-boton);
+  border-color: var(--tema-boton);
+  color: var(--tema-boton-texto);
+}
+
+html.tema-categoria main .card-add.is-added {
+  background-color: var(--carbon);
+  color: var(--blanco);
+}
+
+/* La franja de "relacionados" deja ver el fondo de la categoría */
+html.tema-categoria main .section-alt {
+  background-color: transparent;
+  border-top: 1px solid var(--tema-linea);
+}

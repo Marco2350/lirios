@@ -9,10 +9,14 @@ declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/tema.php';
 
 try {
     $categorias = db()->query(
-        'SELECT id, slug, nombre, icono, imagen_portada, orden, visible FROM categorias WHERE visible = 1 ORDER BY orden, nombre'
+        'SELECT id, slug, nombre, icono, imagen_portada, orden, visible,
+                tema_activo, tema_fondo_imagen, tema_color_fondo, tema_color_texto,
+                tema_color_boton, tema_fuente, tema_subtitulo
+         FROM categorias WHERE visible = 1 ORDER BY orden, nombre'
     )->fetchAll();
 
     $subStmt = db()->query(
@@ -36,6 +40,8 @@ try {
             'imagenPortada' => $c['imagen_portada'],
             'orden' => (int) $c['orden'],
             'visible' => (bool) $c['visible'],
+            // Apariencia propia (fondo, colores, letra) o null: ver config/tema.php
+            'tema' => tema_desde_fila($c),
             'subcategorias' => $subsPorCategoria[$c['id']] ?? [],
         ];
     }, $categorias);

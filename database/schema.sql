@@ -36,7 +36,15 @@ CREATE TABLE categorias (
   icono           VARCHAR(10)  DEFAULT NULL,
   imagen_portada  VARCHAR(255) DEFAULT NULL,
   orden           INT NOT NULL DEFAULT 0,
-  visible         TINYINT(1) NOT NULL DEFAULT 1
+  visible         TINYINT(1) NOT NULL DEFAULT 1,
+  -- Apariencia propia de la página de la categoría (2026-12-31, ver config/tema.php)
+  tema_activo        TINYINT(1)   NOT NULL DEFAULT 0,
+  tema_fondo_imagen  VARCHAR(255) DEFAULT NULL,
+  tema_color_fondo   CHAR(7)      DEFAULT NULL,
+  tema_color_texto   CHAR(7)      DEFAULT NULL,
+  tema_color_boton   CHAR(7)      DEFAULT NULL,
+  tema_fuente        VARCHAR(30)  DEFAULT NULL,
+  tema_subtitulo     VARCHAR(150) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE subcategorias (

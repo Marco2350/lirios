@@ -7,6 +7,7 @@
    ========================================================= */
 
 import { addToCart, formatPrice, escapeHtml, showToast } from './cart.js';
+import { aplicarTema } from './tema.js';
 
 let categoriasCache = null;
 let productosCache = null;
@@ -423,6 +424,7 @@ async function initCategoryPage() {
   const categoria = categorias.find((c) => c.slug === slug);
 
   if (!categoria) {
+    aplicarTema(null);
     titleEl.textContent = 'Categoría no encontrada';
     descEl.textContent = '';
     const filterBar = document.querySelector('.filter-bar');
@@ -439,7 +441,14 @@ async function initCategoryPage() {
   eyebrowEl.textContent = 'Colección';
   titleEl.textContent = categoria.nombre;
   descEl.textContent = 'Hechos a mano con flores frescas de temporada. Pide por WhatsApp.';
-  if (categoria.imagenPortada) {
+
+  /* Apariencia propia de la categoría (fondo, colores y letra elegidos en
+     /admin/categorias.php). Con tema, la portada deja de ser un banner con
+     foto: el título va directo sobre el fondo de la página. */
+  if (aplicarTema(categoria.tema)) {
+    descEl.textContent = categoria.tema.subtitulo || '';
+    descEl.hidden = !categoria.tema.subtitulo;
+  } else if (categoria.imagenPortada) {
     heroEl.style.backgroundImage = `url('${categoria.imagenPortada}')`;
   }
 
@@ -515,6 +524,10 @@ async function initProductDetail() {
   const id = new URLSearchParams(window.location.search).get('id');
   const data = id ? await loadProductoDetalle(id) : null;
   const producto = data?.producto ?? null;
+
+  // La ficha hereda la apariencia de su categoría, para que no "salte" de
+  // un estilo a otro al abrir un arreglo desde una categoría con tema.
+  aplicarTema(producto?.categoria?.tema ?? null);
 
   if (!producto) {
     document.getElementById('related-section')?.setAttribute('hidden', '');

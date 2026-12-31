@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/tema.php';
 
 try {
     $slug = trim((string) ($_GET['slug'] ?? ''));
@@ -23,7 +24,9 @@ try {
                 p.incluye, p.precio, p.entrega_disponible, p.retiro_tienda_disponible,
                 p.disponible, p.destacado,
                 s.id AS subcategoria_id, c.slug AS categoria_slug, c.nombre AS categoria_nombre,
-                c.icono AS categoria_icono, s.slug AS subcategoria_slug, s.nombre AS subcategoria_nombre
+                c.icono AS categoria_icono, s.slug AS subcategoria_slug, s.nombre AS subcategoria_nombre,
+                c.tema_activo, c.tema_fondo_imagen, c.tema_color_fondo, c.tema_color_texto,
+                c.tema_color_boton, c.tema_fuente, c.tema_subtitulo
          FROM productos p
          JOIN subcategorias s ON s.id = p.subcategoria_id
          JOIN categorias c ON c.id = s.categoria_id
@@ -72,6 +75,8 @@ try {
                 'slug' => $p['categoria_slug'],
                 'nombre' => $p['categoria_nombre'],
                 'icono' => $p['categoria_icono'],
+                // La ficha hereda la apariencia de su categoría (o null)
+                'tema' => tema_desde_fila($p),
             ],
             'subcategoria' => [
                 'slug' => $p['subcategoria_slug'],

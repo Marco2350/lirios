@@ -12,6 +12,7 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/layout.php';
+require_once __DIR__ . '/../config/tema.php';
 
 exigir_permiso_pagina('categorias');
 
@@ -60,18 +61,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $rutaPortada = $actual->fetchColumn() ?: null;
             }
 
+            /* Apariencia propia (fondo, colores y letra de la página de la
+               categoría). Los colores y la letra se validan contra formato y
+               lista cerrada (config/tema.php); desactivarla no borra lo
+               elegido, así se puede volver a activar en otra temporada. */
+            $fuente = (string) ($_POST['tema_fuente'] ?? '');
+            $tema = [
+                'tema_activo' => isset($_POST['tema_activo']) ? 1 : 0,
+                'tema_color_fondo' => tema_color($_POST['tema_color_fondo'] ?? null, TEMA_COLOR_FONDO),
+                'tema_color_texto' => tema_color($_POST['tema_color_texto'] ?? null, TEMA_COLOR_TEXTO),
+                'tema_color_boton' => tema_color($_POST['tema_color_boton'] ?? null, TEMA_COLOR_BOTON),
+                'tema_fuente' => isset(TEMA_FUENTES[$fuente]) ? $fuente : null,
+                'tema_subtitulo' => limpiar_texto($_POST['tema_subtitulo'] ?? '', 150) ?: null,
+                'tema_fondo_imagen' => null,
+            ];
+
+            if (!$errorImagen && !empty($_FILES['tema_fondo']) && $_FILES['tema_fondo']['error'] !== UPLOAD_ERR_NO_FILE) {
+                $resultado = guardar_imagen_subida($_FILES['tema_fondo'], IMAGENES_FONDOS_DIR);
+                if ($resultado['ok']) {
+                    $tema['tema_fondo_imagen'] = 'images/categorias/fondos/' . $resultado['nombre'];
+                } else {
+                    $errorImagen = $resultado['error'];
+                }
+            } elseif ($id > 0 && !isset($_POST['tema_quitar_fondo'])) {
+                $actual = db()->prepare('SELECT tema_fondo_imagen FROM categorias WHERE id = ?');
+                $actual->execute([$id]);
+                $tema['tema_fondo_imagen'] = $actual->fetchColumn() ?: null;
+            }
+
             if ($errorImagen) {
                 flash('error', $errorImagen);
             } elseif ($id > 0) {
-                db()->prepare('UPDATE categorias SET nombre=:nombre, icono=:icono, orden=:orden, imagen_portada=:portada WHERE id=:id')
-                    ->execute(['nombre' => $nombre, 'icono' => $icono, 'orden' => $orden, 'portada' => $rutaPortada, 'id' => $id]);
+                db()->prepare(
+                    'UPDATE categorias SET nombre=:nombre, icono=:icono, orden=:orden, imagen_portada=:portada,
+                            tema_activo=:tema_activo, tema_fondo_imagen=:tema_fondo_imagen,
+                            tema_color_fondo=:tema_color_fondo, tema_color_texto=:tema_color_texto,
+                            tema_color_boton=:tema_color_boton, tema_fuente=:tema_fuente,
+                            tema_subtitulo=:tema_subtitulo
+                     WHERE id=:id'
+                )->execute(['nombre' => $nombre, 'icono' => $icono, 'orden' => $orden, 'portada' => $rutaPortada, 'id' => $id] + $tema);
                 flash('ok', 'Categoría actualizada.');
             } else {
                 db()->beginTransaction();
                 try {
                     $slug = slug_unico('categorias', slugify($nombre));
-                    db()->prepare('INSERT INTO categorias (slug, nombre, icono, orden, visible, imagen_portada) VALUES (:slug, :nombre, :icono, :orden, :visible, :portada)')
-                        ->execute(['slug' => $slug, 'nombre' => $nombre, 'icono' => $icono, 'orden' => $orden, 'visible' => $visible, 'portada' => $rutaPortada]);
+                    db()->prepare(
+                        'INSERT INTO categorias (slug, nombre, icono, orden, visible, imagen_portada,
+                                tema_activo, tema_fondo_imagen, tema_color_fondo, tema_color_texto,
+                                tema_color_boton, tema_fuente, tema_subtitulo)
+                         VALUES (:slug, :nombre, :icono, :orden, :visible, :portada,
+                                :tema_activo, :tema_fondo_imagen, :tema_color_fondo, :tema_color_texto,
+                                :tema_color_boton, :tema_fuente, :tema_subtitulo)'
+                    )->execute(['slug' => $slug, 'nombre' => $nombre, 'icono' => $icono, 'orden' => $orden, 'visible' => $visible, 'portada' => $rutaPortada] + $tema);
                     $categoriaId = (int) db()->lastInsertId();
 
                     /* Toda categoría necesita al menos una subcategoría para poder
@@ -242,11 +283,72 @@ function campos_categoria(string $pref, ?array $c, array $fotos): void
         </div>
       </details>
     <?php endif; ?>
+
+    <?php
+    $temaActivo = !empty($c['tema_activo']);
+    $temaFondo = $c['tema_fondo_imagen'] ?? '';
+    $temaFuente = $c['tema_fuente'] ?? '';
+    ?>
+    <details class="cat-tema" data-tema <?= $temaActivo ? 'open' : '' ?>>
+      <summary>Apariencia de la página <span><?= $temaActivo ? 'Propia' : 'La del sitio' ?></span></summary>
+
+      <label class="check-row">
+        <input type="checkbox" name="tema_activo" data-tema-activo <?= $temaActivo ? 'checked' : '' ?>>
+        Usar fondo, colores y letra propios en esta categoría
+      </label>
+      <small>Sin marcar, la categoría se ve como el resto del sitio (lo que elijas aquí se guarda igual, para otra ocasión).</small>
+
+      <div class="cat-tema-campos">
+        <div class="cat-tema-colores">
+          <div>
+            <label for="<?= e($pref) ?>-tema-fondo-color">Color de fondo</label>
+            <input type="color" id="<?= e($pref) ?>-tema-fondo-color" name="tema_color_fondo" data-tema-color="fondo" value="<?= e(tema_color($c['tema_color_fondo'] ?? null, TEMA_COLOR_FONDO)) ?>">
+          </div>
+          <div>
+            <label for="<?= e($pref) ?>-tema-texto-color">Color de letras</label>
+            <input type="color" id="<?= e($pref) ?>-tema-texto-color" name="tema_color_texto" data-tema-color="texto" value="<?= e(tema_color($c['tema_color_texto'] ?? null, TEMA_COLOR_TEXTO)) ?>">
+          </div>
+          <div>
+            <label for="<?= e($pref) ?>-tema-boton-color">Color de botones</label>
+            <input type="color" id="<?= e($pref) ?>-tema-boton-color" name="tema_color_boton" data-tema-color="boton" value="<?= e(tema_color($c['tema_color_boton'] ?? null, TEMA_COLOR_BOTON)) ?>">
+          </div>
+        </div>
+
+        <label for="<?= e($pref) ?>-tema-fuente">Letra de los títulos</label>
+        <select id="<?= e($pref) ?>-tema-fuente" name="tema_fuente" data-tema-fuente>
+          <option value="" data-css="normal 700 1em &quot;Playfair Display&quot;, Georgia, serif">La del sitio</option>
+          <?php foreach (TEMA_FUENTES as $clave => $f): ?>
+            <option value="<?= e($clave) ?>" data-css="<?= e($f['css']) ?>" <?= $clave === $temaFuente ? 'selected' : '' ?>><?= e($f['nombre']) ?></option>
+          <?php endforeach; ?>
+        </select>
+
+        <label for="<?= e($pref) ?>-tema-subtitulo">Frase bajo el título <small>(opcional)</small></label>
+        <input type="text" id="<?= e($pref) ?>-tema-subtitulo" name="tema_subtitulo" maxlength="150" data-tema-subtitulo placeholder="Ej. Día del Amor y la Amistad" value="<?= e($c['tema_subtitulo'] ?? '') ?>">
+
+        <label for="<?= e($pref) ?>-tema-fondo">Imagen de fondo <small>(opcional)</small></label>
+        <input type="file" id="<?= e($pref) ?>-tema-fondo" name="tema_fondo" data-tema-archivo accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+        <small>JPG, PNG o WebP · máx. 3 MB · mejor una imagen clara y suave, para que las fotos y las letras resalten.</small>
+        <?php if ($temaFondo !== ''): ?>
+          <label class="check-row">
+            <input type="checkbox" name="tema_quitar_fondo" data-tema-quitar> Quitar la imagen de fondo actual
+          </label>
+        <?php endif; ?>
+
+        <p class="cat-tema-etiqueta">Así se verá</p>
+        <div class="cat-tema-vista" data-tema-vista data-fondo="<?= $temaFondo !== '' ? '../' . e($temaFondo) : '' ?>">
+          <strong data-tema-titulo><?= e($c['nombre'] ?? 'Nombre de la categoría') ?></strong>
+          <em data-tema-frase></em>
+          <span data-tema-boton>Agregar</span>
+        </div>
+        <p class="cat-tema-aviso" data-tema-aviso hidden>Las letras se leen poco sobre ese color de fondo. Prueba con un color de letras más oscuro (o un fondo más claro).</p>
+      </div>
+    </details>
     <?php
 }
 
 admin_header('Categorías', 'categorias.php');
 ?>
+<link rel="stylesheet" href="<?= e(TEMA_FUENTES_URL) ?>">
 
 <p class="intro">Una categoría <strong>oculta</strong> no la ven los clientes (ni ella ni sus productos), pero aquí la puedes seguir editando y cargándole productos hasta que quieras mostrarla.</p>
 
@@ -449,6 +551,74 @@ admin_header('Categorías', 'categorias.php');
   });
   buscar.addEventListener('input', aplicar);
   aplicar();
+})();
+
+/* Apariencia propia: vista previa en vivo y aviso de poco contraste.
+   Lo que cuenta es lo que valida y guarda el servidor (config/tema.php). */
+(function () {
+  function luminancia(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    var c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function contraste(a, b) {
+    var la = luminancia(a), lb = luminancia(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+
+  document.querySelectorAll('[data-tema]').forEach(function (bloque) {
+    var form = bloque.closest('form');
+    var vista = bloque.querySelector('[data-tema-vista]');
+    var titulo = bloque.querySelector('[data-tema-titulo]');
+    var frase = bloque.querySelector('[data-tema-frase]');
+    var boton = bloque.querySelector('[data-tema-boton]');
+    var aviso = bloque.querySelector('[data-tema-aviso]');
+    var activo = bloque.querySelector('[data-tema-activo]');
+    var fuente = bloque.querySelector('[data-tema-fuente]');
+    var subtitulo = bloque.querySelector('[data-tema-subtitulo]');
+    var archivo = bloque.querySelector('[data-tema-archivo]');
+    var quitar = bloque.querySelector('[data-tema-quitar]');
+    var nombre = form.querySelector('input[name="nombre"]');
+    var urlArchivo = null;
+
+    function color(cual) {
+      return bloque.querySelector('[data-tema-color="' + cual + '"]').value;
+    }
+
+    function pintar() {
+      var fondo = color('fondo'), texto = color('texto'), btn = color('boton');
+      var imagen = urlArchivo || (quitar && quitar.checked ? '' : vista.dataset.fondo);
+      var css = fuente.options[fuente.selectedIndex].dataset.css;
+
+      vista.style.backgroundColor = fondo;
+      vista.style.backgroundImage = imagen ? 'url("' + imagen + '")' : 'none';
+      titulo.textContent = nombre.value.trim() || 'Nombre de la categoría';
+      titulo.style.font = css;
+      titulo.style.color = texto;
+      frase.textContent = subtitulo.value.trim();
+      frase.style.font = css;
+      frase.style.fontSize = '0.62em';
+      frase.style.color = texto;
+      boton.style.backgroundColor = btn;
+      boton.style.color = contraste(btn, '#ffffff') >= 3.2 ? '#fff' : '#241F17';
+
+      aviso.hidden = contraste(fondo, texto) >= 4.5;
+      bloque.classList.toggle('apagado', !activo.checked);
+    }
+
+    archivo.addEventListener('change', function () {
+      if (urlArchivo) URL.revokeObjectURL(urlArchivo);
+      urlArchivo = archivo.files[0] ? URL.createObjectURL(archivo.files[0]) : null;
+      pintar();
+    });
+    bloque.addEventListener('input', pintar);
+    bloque.addEventListener('change', pintar);
+    nombre.addEventListener('input', pintar);
+    pintar();
+  });
 })();
 </script>
 

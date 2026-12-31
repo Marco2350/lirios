@@ -19,6 +19,10 @@ define('IMAGENES_DIR', dirname(__DIR__, 2) . '/images/productos');
 // Carpeta de portadas de categoría (catalogo.html, grilla del home)
 define('IMAGENES_CATEGORIAS_DIR', dirname(__DIR__, 2) . '/images/categorias');
 
+// Imágenes de fondo de la apariencia propia de una categoría (aparte de las
+// portadas, para que no se mezclen en la galería de portadas)
+define('IMAGENES_FONDOS_DIR', dirname(__DIR__, 2) . '/images/categorias/fondos');
+
 /** Minutos de inactividad antes de cerrar la sesión del panel sola. */
 const ADMIN_SESION_INACTIVIDAD_MIN = 30;
 
